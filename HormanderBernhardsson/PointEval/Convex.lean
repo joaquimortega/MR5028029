@@ -1,0 +1,727 @@
+/-
+Copyright (c) 2026 Joaquim Ortega-Cerdà. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Joaquim Ortega-Cerdà
+-/
+module
+
+public import HormanderBernhardsson.PointEval.ConvexAux
+public import HormanderBernhardsson.PointEval.Variation
+
+/-!
+# Consequences of convexity (Section 3.2)
+
+This file is part of the formalization of O. F. Brevig, A. Chirre, J. Ortega-Cerdà, K. Seip, *Point
+evaluation in Paley–Wiener spaces*, J. Anal. Math. 153 (2024), 595–670
+(<https://github.com/joaquimortega/MR4802989>), reduced to what is used here. The numbers are those
+of that paper.
+-/
+
+public section
+
+open MeasureTheory Set Filter Topology
+open scoped ENNReal SchwartzMap FourierTransform
+
+namespace PointEval
+
+variable {p q : ℝ} {φ ψ f : ℂ → ℂ}
+
+/-- The midpoint of two extremal functions is extremal, and there is pointwise equality in the
+convexity inequality. -/
+private lemma midpoint_extremal (hp : 1 ≤ p) (hφ : IsExtremal p φ) (hψ : IsExtremal p ψ) :
+    IsExtremal p ((2⁻¹ : ℂ) • (φ + ψ)) ∧ ∀ x : ℝ,
+      ‖((2⁻¹ : ℂ) • (φ + ψ)) x‖ ^ p = (‖φ x‖ ^ p + ‖ψ x‖ ^ p) / 2 := by
+  have hp0 : 0 < p := one_pos.trans_le hp
+  set χ : ℂ → ℂ := (2⁻¹ : ℂ) • (φ + ψ) with hχ
+  have hχm : χ ∈ PW p := Submodule.smul_mem _ _ (Submodule.add_mem _ hφ.1 hψ.1)
+  have hχ0 : χ 0 = 1 := by
+    simp only [hχ, Pi.smul_apply, Pi.add_apply, hφ.2.1, hψ.2.1, smul_eq_mul]
+    norm_num
+  have hnorm : ∀ z, ‖χ z‖ ≤ (‖φ z‖ + ‖ψ z‖) / 2 := fun z ↦ by
+    simp only [hχ, Pi.smul_apply, Pi.add_apply, norm_smul, norm_inv, RCLike.norm_ofNat]
+    rw [inv_mul_eq_div]
+    exact div_le_div_of_nonneg_right (norm_add_le _ _) zero_le_two
+  have hle : ∀ x : ℝ, ‖χ x‖ ^ p ≤ (‖φ x‖ ^ p + ‖ψ x‖ ^ p) / 2 := fun x ↦ by
+    refine (Real.rpow_le_rpow (norm_nonneg _) (hnorm x) hp0.le).trans ?_
+    have h := (convexOn_rpow hp).2 (norm_nonneg (φ x)) (norm_nonneg (ψ x))
+      (by norm_num : (0 : ℝ) ≤ 1 / 2) (by norm_num : (0 : ℝ) ≤ 1 / 2) (by norm_num)
+    simp only [smul_eq_mul] at h
+    calc ((‖φ x‖ + ‖ψ x‖) / 2) ^ p = (1 / 2 * ‖φ x‖ + 1 / 2 * ‖ψ x‖) ^ p := by ring_nf
+      _ ≤ 1 / 2 * ‖φ x‖ ^ p + 1 / 2 * ‖ψ x‖ ^ p := h
+      _ = (‖φ x‖ ^ p + ‖ψ x‖ ^ p) / 2 := by ring
+  have hi1 := integrable_norm_rpow_of_mem_PW hp0 hφ.1
+  have hi2 := integrable_norm_rpow_of_mem_PW hp0 hψ.1
+  have hi3 := integrable_norm_rpow_of_mem_PW hp0 hχm
+  have hir : Integrable fun x : ℝ ↦ (‖φ x‖ ^ p + ‖ψ x‖ ^ p) / 2 := (hi1.add hi2).div_const 2
+  have hN : normPow p ψ = normPow p φ :=
+    le_antisymm (hψ.2.2 φ hφ.1 hφ.2.1) (hφ.2.2 ψ hψ.1 hψ.2.1)
+  have hir' : ∫ x : ℝ, (‖φ x‖ ^ p + ‖ψ x‖ ^ p) / 2 = normPow p φ := by
+    rw [integral_div, integral_add hi1 hi2]
+    change (normPow p φ + normPow p ψ) / 2 = _
+    rw [hN]
+    ring
+  have hχle : normPow p χ ≤ normPow p φ := hir' ▸ integral_mono hi3 hir hle
+  refine ⟨⟨hχm, hχ0, fun f hf h0 ↦ hχle.trans (hφ.2.2 f hf h0)⟩, fun x ↦ ?_⟩
+  have hzero : ∫ y : ℝ, ((‖φ y‖ ^ p + ‖ψ y‖ ^ p) / 2 - ‖χ y‖ ^ p) = 0 := by
+    rw [integral_sub hir hi3, hir']
+    exact sub_eq_zero.2 (le_antisymm (hφ.2.2 χ hχm hχ0) hχle)
+  have hae := (integral_eq_zero_iff_of_nonneg (fun y ↦ sub_nonneg.2 (hle y))
+    (hir.sub hi3)).1 hzero
+  have hc : Continuous fun y : ℝ ↦ (‖φ y‖ ^ p + ‖ψ y‖ ^ p) / 2 - ‖χ y‖ ^ p :=
+    (((continuous_norm_rpow hp0 hφ.1).add (continuous_norm_rpow hp0 hψ.1)).div_const 2).sub
+      (continuous_norm_rpow hp0 hχm)
+  have heq := (hc.ae_eq_iff_eq volume continuous_zero).1 hae
+  exact (sub_eq_zero.1 (congrFun heq x)).symm
+
+/-- At a zero of an extremal function `φ`, another function `ψ` with `φ ψ ≥ 0` on `ℝ` also
+vanishes. -/
+private lemma apply_eq_zero_of_mul_nonneg (hp : 1 ≤ p) (hφ : IsExtremal p φ)
+    (hψ : IsExtremal p ψ) (hnn : ∀ x : ℝ, 0 ≤ (φ x).re * (ψ x).re) {z : ℂ} (hz : φ z = 0) :
+    ψ z = 0 := by
+  have hp0 : 0 < p := one_pos.trans_le hp
+  have him := hφ.im_eq_zero_of_apply_eq_zero hp0 hz
+  obtain ⟨t, rfl⟩ : ∃ t : ℝ, (t : ℂ) = z := ⟨z.re, Complex.ext (by simp) (by simp [him])⟩
+  have hd := hφ.deriv_ne_zero (by linarith) hz
+  have hd' : (deriv φ t).re ≠ 0 := fun h ↦ hd <| Complex.ext h
+    (by simpa using im_deriv_eq_zero hφ.1.1 (hφ.im_ofReal_eq_zero hp0) t)
+  have hu := hasDerivAt_re hφ.1.1 t
+  have hu0 : (φ t).re = 0 := by simp [hz]
+  have hvc : Continuous fun x : ℝ ↦ (ψ x).re :=
+    Complex.continuous_re.comp (continuous_ofReal_comp hψ.1)
+  rw [← ofReal_re_apply hp0 hψ t, Complex.ofReal_eq_zero]
+  by_contra hv
+  refine hd' ?_
+  rcases lt_or_gt_of_ne hv with hv | hv
+  · have hmax : IsLocalMax (fun x : ℝ ↦ (φ x).re) t := by
+      filter_upwards [hvc.continuousAt.eventually_lt_const hv] with x hx
+      rw [hu0]
+      by_contra h
+      exact (hnn x).not_gt (mul_neg_of_pos_of_neg (not_le.1 h) hx)
+    exact hmax.hasDerivAt_eq_zero hu
+  · have hmin : IsLocalMin (fun x : ℝ ↦ (φ x).re) t := by
+      filter_upwards [hvc.continuousAt.eventually_const_lt hv] with x hx
+      rw [hu0]
+      by_contra h
+      exact (hnn x).not_gt (mul_neg_of_neg_of_pos (not_le.1 h) hx)
+    exact hmin.hasDerivAt_eq_zero hu
+
+/-- The zeros of an extremal function are simple. -/
+private lemma analyticOrderAt_eq_one_of_extremal (hp : 1 ≤ p) (hφ : IsExtremal p φ) {z : ℂ}
+    (hz : φ z = 0) : analyticOrderAt φ z = 1 := by
+  have h := (hφ.1.1.analyticAt z).analyticOrderAt_sub_eq_one_of_deriv_ne_zero
+    (hφ.deriv_ne_zero (by linarith) hz)
+  simpa [hz] using h
+
+/-- For `1 ≤ p < ∞` the solution of (1.6) is unique. -/
+theorem IsExtremal.unique (hp : 1 ≤ p) (hφ : IsExtremal p φ) (hψ : IsExtremal p ψ) : φ = ψ := by
+  have hp0 : 0 < p := one_pos.trans_le hp
+  obtain ⟨hχ, heq⟩ := midpoint_extremal hp hφ hψ
+  have hcase : ∀ x : ℝ, 0 ≤ (φ x).re * (ψ x).re ∧ (1 < p → (φ x).re = (ψ x).re) := fun x ↦ by
+    refine mul_nonneg_and_eq_of_abs_add_div_two_rpow_eq hp ?_
+    have h := heq x
+    simp only [Pi.smul_apply, Pi.add_apply] at h
+    rw [← ofReal_re_apply hp0 hφ x, ← ofReal_re_apply hp0 hψ x] at h
+    simp only [smul_eq_mul, norm_mul, norm_inv, RCLike.norm_ofNat, ← Complex.ofReal_add,
+      Complex.norm_real, Real.norm_eq_abs] at h
+    rwa [abs_div, abs_two, div_eq_inv_mul]
+  rcases hp.eq_or_lt with - | hp1
+  swap
+  · refine eq_of_forall_ofReal_eq hφ.1.1 hψ.1.1 fun x ↦ ?_
+    rw [← ofReal_re_apply hp0 hφ x, ← ofReal_re_apply hp0 hψ x, (hcase x).2 hp1]
+  have h1 : ∀ z, φ z = 0 → ψ z = 0 := fun z ↦
+    apply_eq_zero_of_mul_nonneg hp hφ hψ fun x ↦ (hcase x).1
+  have h2 : ∀ z, ψ z = 0 → φ z = 0 := fun z ↦
+    apply_eq_zero_of_mul_nonneg hp hψ hφ fun x ↦ by rw [mul_comm]; exact (hcase x).1
+  have hord : ∀ z, analyticOrderAt φ z = analyticOrderAt ψ z := fun z ↦ by
+    by_cases hz : φ z = 0
+    · rw [analyticOrderAt_eq_one_of_extremal hp hφ hz,
+        analyticOrderAt_eq_one_of_extremal hp hψ (h1 z hz)]
+    · rw [(hφ.1.1.analyticAt z).analyticOrderAt_eq_zero.2 hz,
+        (hψ.1.1.analyticAt z).analyticOrderAt_eq_zero.2 (mt (h2 z) hz)]
+  obtain ⟨a, ha⟩ := exists_eq_mul_exp_mul hφ.1.1 hψ.1.1 hφ.1.2.1 hψ.1.2.1
+    (by simp [hφ.2.1]) (by simp [hψ.2.1]) hord
+  simp only [hφ.2.1, hψ.2.1, div_one, one_mul] at ha
+  have haim : a.im = 0 := by
+    have h3 : ∀ᶠ x : ℝ in 𝓝 0, φ x ≠ 0 :=
+      (continuous_ofReal_comp hφ.1).continuousAt.eventually_ne (by simp [hφ.2.1])
+    have h4 : ∀ᶠ x : ℝ in 𝓝 0, |a.im * x| < Real.pi := by
+      have hc : Continuous fun x : ℝ ↦ |a.im * x| := by fun_prop
+      exact hc.continuousAt.eventually_lt_const (by simp [Real.pi_pos])
+    obtain ⟨x, ⟨hx1, hx2⟩, hx0⟩ :=
+      (((h3.and h4).filter_mono nhdsWithin_le_nhds).and
+        (self_mem_nhdsWithin : ∀ᶠ x : ℝ in 𝓝[≠] 0, x ≠ 0)).exists
+    have h5 : (Complex.exp (a * x)).im = 0 := by
+      have h := congrArg Complex.im (ha x)
+      rw [hψ.im_ofReal_eq_zero hp0, ← ofReal_re_apply hp0 hφ x, Complex.im_mul_ofReal] at h
+      refine (mul_eq_zero.1 h.symm).resolve_right fun h' ↦ hx1 ?_
+      rw [← ofReal_re_apply hp0 hφ x, h', Complex.ofReal_zero]
+    rw [Complex.exp_im, mul_eq_zero, or_iff_right (Real.exp_pos _).ne', Complex.im_mul_ofReal,
+      Real.sin_eq_zero_iff_of_lt_of_lt (neg_lt_of_abs_lt hx2) (lt_of_abs_lt hx2)] at h5
+    exact (mul_eq_zero.1 h5).resolve_right hx0
+  rcases eq_or_ne a 0 with rfl | ha0
+  · funext z
+    rw [ha z, zero_mul, Complex.exp_zero, one_mul]
+  exfalso
+  have hare : a.re ≠ 0 := fun h ↦ ha0 (Complex.ext h haim)
+  have hzero : ((2⁻¹ : ℂ) • (φ + ψ)) (Real.pi * Complex.I / a) = 0 := by
+    simp only [Pi.smul_apply, Pi.add_apply, ha (Real.pi * Complex.I / a), mul_div_cancel₀ _ ha0,
+      Complex.exp_pi_mul_I, neg_one_mul, add_neg_cancel, smul_zero]
+  have h := hχ.im_eq_zero_of_apply_eq_zero hp0 hzero
+  have e : (a : ℂ) = (a.re : ℂ) := Complex.ext (by simp) (by simp [haim])
+  rw [e, mul_div_right_comm, ← Complex.ofReal_div, Complex.im_ofReal_mul, Complex.I_im,
+    mul_one] at h
+  exact div_ne_zero Real.pi_ne_zero hare h
+
+/-- For `1 ≤ p < ∞` the solution of (1.6) is even. -/
+theorem IsExtremal.even (hp : 1 ≤ p) (hφ : IsExtremal p φ) (z : ℂ) : φ (-z) = φ z := by
+  have h := IsExtremal.unique hp hφ.comp_neg hφ
+  exact congrFun h z
+
+/-- **Lemma 3.5**, first part: for `1 ≤ p < ∞`, (1.6) has a unique solution. -/
+theorem existsUnique_isExtremal (hp : 1 ≤ p) : ∃! φ, IsExtremal p φ := by
+  obtain ⟨φ, hφ⟩ := exists_isExtremal (one_pos.trans_le hp)
+  exact ⟨φ, hφ, fun ψ hψ ↦ hψ.unique hp hφ⟩
+
+/-- The zeros of a finite product of factors `1 - z²/c²`, `c > 0`, are simple. -/
+private lemma analyticOrderAt_prod_one_sub_sq_div (S : Finset ℝ) (hS : ∀ c ∈ S, 0 < c) {z : ℂ}
+    (hz : ∏ c ∈ S, (1 - z ^ 2 / (c : ℂ) ^ 2) = 0) :
+    analyticOrderAt (fun w : ℂ ↦ ∏ c ∈ S, (1 - w ^ 2 / (c : ℂ) ^ 2)) z = 1 := by
+  set F : ℝ → ℂ → ℂ := fun c w ↦ 1 - w ^ 2 / (c : ℂ) ^ 2 with hF
+  have hFd : ∀ c, Differentiable ℂ (F c) := fun c ↦ by
+    simp only [hF]; fun_prop
+  have hFz : ∀ c ∈ S, F c z = 0 → z ^ 2 = (c : ℂ) ^ 2 := by
+    intro c hc h
+    have hc0 : (c : ℂ) ≠ 0 := Complex.ofReal_ne_zero.2 (hS c hc).ne'
+    simp only [hF] at h
+    rwa [sub_eq_zero, eq_comm, div_eq_one_iff_eq (pow_ne_zero 2 hc0)] at h
+  obtain ⟨c, hc, hcz⟩ := Finset.prod_eq_zero_iff.1 hz
+  have hc0 : (c : ℂ) ≠ 0 := Complex.ofReal_ne_zero.2 (hS c hc).ne'
+  have hFc : F c z = 0 := hcz
+  have hz0 : z ≠ 0 := fun h ↦ by
+    have := hFz c hc hFc
+    rw [h, zero_pow two_ne_zero, eq_comm] at this
+    exact pow_ne_zero 2 hc0 this
+  have h1 : analyticOrderAt (F c) z = 1 := by
+    have hd : HasDerivAt (F c) (-(2 * z / (c : ℂ) ^ 2)) z := by
+      simpa [hF] using ((hasDerivAt_pow 2 z).div_const ((c : ℂ) ^ 2)).const_sub 1
+    have h := ((hFd c).analyticAt z).analyticOrderAt_sub_eq_one_of_deriv_ne_zero (by
+      rw [hd.deriv]
+      exact neg_ne_zero.2 (div_ne_zero (mul_ne_zero two_ne_zero hz0) (pow_ne_zero 2 hc0)))
+    simpa [hFc] using h
+  set Q : ℂ → ℂ := fun w ↦ ∏ d ∈ S.erase c, F d w
+  have hQd : Differentiable ℂ Q := Differentiable.fun_finsetProd fun d _ ↦ hFd d
+  have hQz : Q z ≠ 0 := by
+    refine Finset.prod_ne_zero_iff.2 fun d hd h ↦ ?_
+    obtain ⟨hdc, hdS⟩ := Finset.mem_erase.1 hd
+    have e : (d : ℂ) ^ 2 = (c : ℂ) ^ 2 := (hFz d hdS h).symm.trans (hFz c hc hFc)
+    exact hdc ((sq_eq_sq₀ (hS d hdS).le (hS c hc).le).1 (by exact_mod_cast e))
+  have e : (fun w : ℂ ↦ ∏ c ∈ S, (1 - w ^ 2 / (c : ℂ) ^ 2)) = F c * Q :=
+    funext fun w ↦ (Finset.mul_prod_erase S (fun d ↦ F d w) hc).symm
+  rw [e, analyticOrderAt_mul ((hFd c).analyticAt z) (hQd.analyticAt z), h1,
+    (hQd.analyticAt z).analyticOrderAt_eq_zero.2 hQz, add_zero]
+
+/-- If `e^{ax} P(x)` is even on `ℝ`, where `P` is even and `P(0) ≠ 0`, then `a = 0`. -/
+private lemma eq_zero_of_exp_mul_eq {a : ℂ} {P : ℝ → ℂ} (hP : ContinuousAt P 0) (hP0 : P 0 ≠ 0)
+    (h : ∀ x : ℝ, Complex.exp (a * x) * P x = Complex.exp (-(a * x)) * P x) : a = 0 := by
+  have h3 : ∀ᶠ x : ℝ in 𝓝 0, P x ≠ 0 := hP.eventually_ne hP0
+  have h4 : ∀ᶠ x : ℝ in 𝓝 0, ‖2 * a * x‖ < 2 * Real.pi := by
+    have hc : Continuous fun x : ℝ ↦ ‖2 * a * x‖ := by fun_prop
+    exact hc.continuousAt.eventually_lt_const (by simp [Real.pi_pos])
+  obtain ⟨x, ⟨hx1, hx2⟩, hx0⟩ :=
+    (((h3.and h4).filter_mono nhdsWithin_le_nhds).and
+      (self_mem_nhdsWithin : ∀ᶠ x : ℝ in 𝓝[≠] 0, x ≠ 0)).exists
+  have h5 : Complex.exp (a * x) = Complex.exp (-(a * x)) := mul_right_cancel₀ hx1 (h x)
+  have h6 : Complex.exp (2 * a * x) = 1 := by
+    rw [show 2 * a * x = a * x + a * x by ring, Complex.exp_add]
+    nth_rw 2 [h5]
+    rw [← Complex.exp_add, add_neg_cancel, Complex.exp_zero]
+  obtain ⟨n, hn⟩ := Complex.exp_eq_one_iff.1 h6
+  have hn0 : n = 0 := by
+    rw [hn, norm_mul, Complex.norm_intCast] at hx2
+    have e : ‖2 * (Real.pi : ℂ) * Complex.I‖ = 2 * Real.pi := by
+      simp [abs_of_pos Real.pi_pos]
+    rw [e] at hx2
+    have h7 : |(n : ℝ)| < 1 := by
+      by_contra h
+      exact hx2.not_ge (le_mul_of_one_le_left (by positivity) (not_lt.1 h))
+    have h8 : |n| < 1 := by exact_mod_cast h7
+    exact Int.abs_lt_one_iff.1 h8
+  rw [hn0, Int.cast_zero, zero_mul] at hn
+  have h9 := (mul_eq_zero.1 hn).resolve_right (Complex.ofReal_ne_zero.2 hx0)
+  exact (mul_eq_zero.1 h9).resolve_left two_ne_zero
+
+/-- A finite product of factors `1 - x²/c²`, `c > 0`, has modulus at least `1` for large `x`. -/
+private lemma eventually_one_le_norm_prod (S : Finset ℝ) (hS : ∀ c ∈ S, 0 < c) :
+    ∀ᶠ x : ℝ in atTop, 1 ≤ ‖∏ c ∈ S, (1 - (x : ℂ) ^ 2 / (c : ℂ) ^ 2)‖ := by
+  have h : ∀ c ∈ S, ∀ᶠ x : ℝ in atTop, 1 ≤ ‖1 - (x : ℂ) ^ 2 / (c : ℂ) ^ 2‖ := by
+    intro c hc
+    have hc0 := hS c hc
+    filter_upwards [eventually_ge_atTop (2 * c)] with x hx
+    have e : 1 - (x : ℂ) ^ 2 / (c : ℂ) ^ 2 = ((1 - x ^ 2 / c ^ 2 : ℝ) : ℂ) := by
+      push_cast; ring
+    rw [e, Complex.norm_real, Real.norm_eq_abs]
+    have h2 : 2 ≤ x ^ 2 / c ^ 2 := by
+      rw [le_div_iff₀ (by positivity)]
+      nlinarith
+    exact le_abs.2 (Or.inr (by linarith))
+  filter_upwards [(Finset.eventually_all S).2 h] with x hx
+  rw [norm_prod]
+  exact Finset.one_le_prod₀ hx
+
+/-- The zeros of an extremal function form an infinite set. -/
+private lemma infinite_posZeros (hp : 1 ≤ p) (hφ : IsExtremal p φ) :
+    {t : ℝ | 0 < t ∧ φ t = 0}.Infinite := by
+  have hp0 : 0 < p := one_pos.trans_le hp
+  intro hfin
+  set S := hfin.toFinset
+  have hS : ∀ t, t ∈ S ↔ 0 < t ∧ φ t = 0 := fun t ↦ hfin.mem_toFinset
+  have hSpos : ∀ c ∈ S, 0 < c := fun c hc ↦ ((hS c).1 hc).1
+  set P : ℂ → ℂ := fun z ↦ ∏ c ∈ S, (1 - z ^ 2 / (c : ℂ) ^ 2) with hP
+  have hPd : Differentiable ℂ P := Differentiable.fun_finsetProd fun c _ ↦ by fun_prop
+  have hPt : AnalysisToolkit.IsExpTypeLE Real.pi P := by
+    have h := AnalysisToolkit.IsExpTypeLE.prod S (t := fun _ ↦ 0)
+      (f := fun (c : ℝ) (z : ℂ) ↦ 1 - z ^ 2 / (c : ℂ) ^ 2) fun c hc ↦
+        isExpTypeLE_one_sub_sq_div (hSpos c hc).ne'
+    rw [Finset.sum_const_zero] at h
+    have e : (∏ c ∈ S, fun z : ℂ ↦ 1 - z ^ 2 / (c : ℂ) ^ 2) = P :=
+      funext fun z ↦ Finset.prod_apply _ _ _
+    exact e ▸ h.mono Real.pi_nonneg
+  have hP0 : P 0 = 1 := by simp [hP]
+  have hFz : ∀ c ∈ S, ∀ z : ℂ, 1 - z ^ 2 / (c : ℂ) ^ 2 = 0 ↔ z = c ∨ z = -c := by
+    intro c hc z
+    have hc0 : (c : ℂ) ≠ 0 := Complex.ofReal_ne_zero.2 (hSpos c hc).ne'
+    rw [sub_eq_zero, eq_comm, div_eq_one_iff_eq (pow_ne_zero 2 hc0), sq_eq_sq_iff_eq_or_eq_neg]
+  have hzeros : ∀ z, φ z = 0 ↔ ∃ c ∈ S, z = c ∨ z = -c := by
+    intro z
+    constructor
+    · intro hz
+      have him := hφ.im_eq_zero_of_apply_eq_zero hp0 hz
+      obtain ⟨x, rfl⟩ : ∃ x : ℝ, (x : ℂ) = z := ⟨z.re, Complex.ext (by simp) (by simp [him])⟩
+      rcases lt_trichotomy x 0 with hx | rfl | hx
+      · refine ⟨-x, (hS _).2 ⟨neg_pos.2 hx, ?_⟩, Or.inr (by simp)⟩
+        rw [Complex.ofReal_neg, hφ.even hp, hz]
+      · rw [Complex.ofReal_zero, hφ.2.1] at hz
+        exact absurd hz one_ne_zero
+      · exact ⟨x, (hS _).2 ⟨hx, hz⟩, Or.inl rfl⟩
+    · rintro ⟨c, hc, rfl | rfl⟩
+      · exact ((hS c).1 hc).2
+      · rw [hφ.even hp, ((hS c).1 hc).2]
+  have hPzero : ∀ z, P z = 0 ↔ φ z = 0 := fun z ↦ by
+    rw [hzeros, hP, Finset.prod_eq_zero_iff]
+    exact exists_congr fun c ↦ and_congr_right fun hc ↦ hFz c hc z
+  have hPord : ∀ z, analyticOrderAt P z = analyticOrderAt φ z := by
+    intro z
+    by_cases hz : φ z = 0
+    · rw [analyticOrderAt_prod_one_sub_sq_div S hSpos ((hPzero z).2 hz),
+        analyticOrderAt_eq_one_of_extremal hp hφ hz]
+    · rw [(hPd.analyticAt z).analyticOrderAt_eq_zero.2 (mt (hPzero z).1 hz),
+        (hφ.1.1.analyticAt z).analyticOrderAt_eq_zero.2 hz]
+  obtain ⟨a, ha⟩ := exists_eq_mul_exp_mul hPd hφ.1.1 hPt hφ.1.2.1 (by simp [hP0])
+    (by simp [hφ.2.1]) hPord
+  simp only [hφ.2.1, hP0, div_one, one_mul] at ha
+  have ha0 : a = 0 := by
+    refine eq_zero_of_exp_mul_eq (P := fun x : ℝ ↦ P x)
+      (hPd.continuous.comp Complex.continuous_ofReal).continuousAt (by simp [hP0]) fun x ↦ ?_
+    have h := hφ.even hp (x : ℂ)
+    rw [ha, ha] at h
+    have e : P (-x) = P x := by simp only [hP, neg_sq]
+    rw [e, mul_neg] at h
+    exact h.symm
+  have hφP : ∀ z, φ z = P z := fun z ↦ by rw [ha, ha0, zero_mul, Complex.exp_zero, one_mul]
+  have hbig : ∀ᶠ x : ℝ in atTop, 1 ≤ ‖φ x‖ ^ p := by
+    filter_upwards [eventually_one_le_norm_prod S hSpos] with x hx
+    refine Real.one_le_rpow ?_ hp0.le
+    rwa [hφP]
+  obtain ⟨M, hM⟩ := eventually_atTop.1 hbig
+  have hint : IntegrableOn (fun _ : ℝ ↦ (1 : ℝ)) (Ici M) := by
+    refine Integrable.mono' (integrable_norm_rpow_of_mem_PW hp0 hφ.1).integrableOn
+      aestronglyMeasurable_const ?_
+    filter_upwards [ae_restrict_mem measurableSet_Ici] with x hx
+    rw [norm_one]
+    exact hM x hx
+  rw [integrableOn_const_iff] at hint
+  simp [Real.volume_Ici] at hint
+
+/-- **Lemma 3.5**, the form of the solution: it is `∏ (1 - z²/t_n²)` for a strictly increasing
+sequence of positive numbers `t_n`, whose terms are the positive zeros. (The zeros `t_1, t_2, …`
+are `t 0, t 1, …`.) -/
+theorem IsExtremal.exists_zeros (hp : 1 ≤ p) (hφ : IsExtremal p φ) :
+    ∃ t : ℕ → ℝ, IsZeroSeq φ t ∧
+      ∀ z : ℂ, HasProd (fun n ↦ 1 - z ^ 2 / (t n : ℂ) ^ 2) (φ z) := by
+  have hp0 : 0 < p := one_pos.trans_le hp
+  have h00 : φ 0 ≠ 0 := by simp [hφ.2.1]
+  set S : Set ℝ := {t : ℝ | 0 < t ∧ φ t = 0}
+  have hfin : ∀ b, (S ∩ Iic b).Finite := fun b ↦
+    (finite_realZeros_inter_Icc hφ.1.1 h00 0 b).subset fun x hx ↦ ⟨hx.1.2, hx.1.1.le, hx.2⟩
+  obtain ⟨t, hmono, htop, hrange⟩ :=
+    exists_strictMono_range (infinite_posZeros hp hφ) (fun x hx ↦ hx.1) hfin
+  have hrange' : range t = S := hrange
+  have htS : ∀ n, t n ∈ S := fun n ↦ hrange' ▸ mem_range_self n
+  have hz : ∀ z : ℂ, φ z = 0 ↔ ∃ n, z = t n ∨ z = -t n := by
+    intro z
+    constructor
+    · intro hz
+      have him := hφ.im_eq_zero_of_apply_eq_zero hp0 hz
+      obtain ⟨x, rfl⟩ : ∃ x : ℝ, (x : ℂ) = z := ⟨z.re, Complex.ext (by simp) (by simp [him])⟩
+      rcases lt_trichotomy x 0 with hx | rfl | hx
+      · have h : -x ∈ S := ⟨neg_pos.2 hx, by rw [Complex.ofReal_neg, hφ.even hp, hz]⟩
+        rw [← hrange'] at h
+        obtain ⟨n, hn⟩ := h
+        exact ⟨n, Or.inr (by simp [hn])⟩
+      · exact absurd (by simpa using hz) h00
+      · have h : x ∈ S := ⟨hx, hz⟩
+        rw [← hrange'] at h
+        obtain ⟨n, hn⟩ := h
+        exact ⟨n, Or.inl (by rw [hn])⟩
+    · rintro ⟨n, rfl | rfl⟩
+      · exact (htS n).2
+      · rw [hφ.even hp, (htS n).2]
+  refine ⟨t, ⟨hmono, (htS 0).1, htop, hz⟩, fun z ↦ ?_⟩
+  exact hasProd_one_sub_sq_div_sq hφ.1.1 hφ.1.2.1 hφ.2.1 (hφ.even hp) hmono (htS 0).1 hz
+    (fun n ↦ hφ.deriv_ne_zero (by linarith) (htS n).2) z
+
+/-- The function `f Φ` of Theorem 3.6 is integrable. -/
+theorem integrable_mul_dualFun (hp : 1 ≤ p) (hφ : φ ∈ PW p) (hf : f ∈ PW p) :
+    Integrable fun x : ℝ ↦ f x * dualFun p φ x := by
+  exact integrable_mul_dualFun_of_memLp hp hφ hf.2.2
+
+/-- The reproducing formula of Theorem 3.6 for the functions which are real on `ℝ`. -/
+private lemma integral_mul_dualFun_of_real (hp : 1 ≤ p) (hφ : IsExtremal p φ) (hf : f ∈ PW p)
+    (hr : ∀ x : ℝ, (f x).im = 0) : ∫ x : ℝ, f x * dualFun p φ x = f 0 := by
+  have hp0 : 0 < p := one_pos.trans_le hp
+  have h00 : φ 0 ≠ 0 := by simp [hφ.2.1]
+  have hN : 0 < normPow p φ := normPow_pos hp0 hφ.1 h00
+  have hfr : ∀ x : ℝ, (((f x).re : ℝ) : ℂ) = f x := fun x ↦
+    Complex.ext (by simp) (by simp [hr x])
+  have hφr := ofReal_re_apply hp0 hφ
+  have hf0 : (((f 0).re : ℝ) : ℂ) = f 0 := by simpa using hfr 0
+  set u : ℝ → ℝ := fun x ↦ (φ x).re with hu
+  set c : ℝ := (f 0).re
+  set v : ℝ → ℝ := fun x ↦ (f x).re - c * u x with hv
+  have hum : MemLp u (ENNReal.ofReal p) := hφ.1.2.2.re
+  have hfm : MemLp (fun x : ℝ ↦ (f x).re) (ENNReal.ofReal p) := hf.2.2.re
+  have hvm : MemLp v (ENNReal.ofReal p) := hfm.sub (hum.const_mul c)
+  have hu0 : ∀ᵐ x : ℝ, u x ≠ 0 := by
+    filter_upwards [ae_apply_ne_zero hφ.1.1 h00] with x hx h
+    exact hx (by rw [← hφr x]; exact Complex.ofReal_eq_zero.2 h)
+  have hN' : ∫ x, |u x| ^ p = normPow p φ := by
+    refine integral_congr_ae (.of_forall fun x ↦ ?_)
+    simp only [hu]
+    rw [← Real.norm_eq_abs, ← Complex.norm_real, hφr]
+  have hmin : ∀ ε : ℝ, ∫ x, |u x| ^ p ≤ ∫ x, |u x + ε * v x| ^ p := by
+    intro ε
+    set g : ℂ → ℂ := φ + (ε : ℂ) • (f - (c : ℂ) • φ) with hg
+    have hgm : g ∈ PW p := Submodule.add_mem _ hφ.1 (Submodule.smul_mem _ _
+      (Submodule.sub_mem _ hf (Submodule.smul_mem _ _ hφ.1)))
+    have hg0 : g 0 = 1 := by
+      simp [hg, hφ.2.1, hf0]
+    have h := hφ.2.2 g hgm hg0
+    rw [hN']
+    refine h.trans_eq (integral_congr_ae (.of_forall fun x ↦ ?_))
+    have e : g x = ((u x + ε * v x : ℝ) : ℂ) := by
+      simp only [hg, Pi.add_apply, Pi.smul_apply, Pi.sub_apply, smul_eq_mul, hv, hu]
+      push_cast
+      rw [hfr, hφr]
+    simp only [e, Complex.norm_real, Real.norm_eq_abs]
+  have hz := integral_variation_eq_zero hp hum hvm hu0 hmin
+  have hi : ∀ w : ℝ → ℝ, MemLp w (ENNReal.ofReal p) →
+      Integrable fun x ↦ |u x| ^ (p - 2) * u x * w x := by
+    intro w hw
+    refine (integrable_norm_mul_rpow hp hw hum).mono' ?_ (.of_forall fun x ↦ ?_)
+    · have h1 := hum.aestronglyMeasurable.aemeasurable
+      have h2 := hw.aestronglyMeasurable.aemeasurable
+      exact AEMeasurable.aestronglyMeasurable (by fun_prop)
+    rw [norm_mul, mul_comm ‖w x‖]
+    refine mul_le_mul_of_nonneg_right ?_ (norm_nonneg _)
+    rcases eq_or_ne (u x) 0 with h | h
+    · rw [h, mul_zero, norm_zero]
+      exact Real.rpow_nonneg le_rfl _
+    rw [norm_mul, Real.norm_of_nonneg (Real.rpow_nonneg (abs_nonneg _) _), Real.norm_eq_abs,
+      ← Real.rpow_add_one (abs_ne_zero.2 h)]
+    exact le_of_eq (by ring_nf)
+  have hmain : ∫ x, |u x| ^ (p - 2) * u x * (f x).re = c * normPow p φ := by
+    have e : ∀ x, |u x| ^ (p - 2) * u x * v x
+        = |u x| ^ (p - 2) * u x * (f x).re - c * |u x| ^ p := fun x ↦ by
+      rw [← abs_rpow_sub_two_mul_sq hp0.ne' (u x)]
+      simp only [hv]
+      ring
+    have hip : Integrable fun x ↦ |u x| ^ p := by
+      have h := hum.integrable_norm_rpow (ENNReal.ofReal_pos.2 hp0).ne' ENNReal.ofReal_ne_top
+      simpa only [ENNReal.toReal_ofReal hp0.le, Real.norm_eq_abs] using h
+    simp only [e] at hz
+    rw [integral_sub (hi _ hfm) (hip.const_mul c), integral_const_mul, hN'] at hz
+    exact sub_eq_zero.1 hz
+  have e : ∀ x : ℝ, f x * dualFun p φ x
+      = ((|u x| ^ (p - 2) * u x * (f x).re / normPow p φ : ℝ) : ℂ) := fun x ↦ by
+    rw [dualFun_eq_of_real hφr, ← hfr x, ← Complex.ofReal_mul]
+    congr 1
+    simp only [hu, Complex.ofReal_re]
+    ring
+  simp only [e]
+  rw [integral_complex_ofReal, integral_div, hmain, mul_div_cancel_right₀ _ hN.ne', hf0]
+
+/-- **Theorem 3.6.** For `1 ≤ p < ∞`, a function `φ ∈ PW^p`, not zero, is the extremal function if
+and only if `f(0) = ∫ f Φ` for every `f ∈ PW^p`. -/
+theorem isExtremal_iff_forall_integral_mul_dualFun (hp : 1 ≤ p) (hφ : φ ∈ PW p) (h0 : φ ≠ 0) :
+    IsExtremal p φ ↔ ∀ f ∈ PW p, ∫ x : ℝ, f x * dualFun p φ x = f 0 := by
+  have hp0 : 0 < p := one_pos.trans_le hp
+  constructor
+  · intro h f hf
+    set g : ℂ → ℂ := fun z ↦ starRingEnd ℂ (f (starRingEnd ℂ z)) with hg
+    have hgm : g ∈ PW p := AnalysisToolkit.conj_conj_mem_paleyWienerLp hf
+    set f₁ : ℂ → ℂ := (2⁻¹ : ℂ) • (f + g) with hf₁
+    set f₂ : ℂ → ℂ := (-(Complex.I / 2)) • (f - g) with hf₂
+    have h1m : f₁ ∈ PW p := Submodule.smul_mem _ _ (Submodule.add_mem _ hf hgm)
+    have h2m : f₂ ∈ PW p := Submodule.smul_mem _ _ (Submodule.sub_mem _ hf hgm)
+    have h1r : ∀ x : ℝ, (f₁ x).im = 0 := fun x ↦ by
+      simp only [hf₁, hg, Pi.smul_apply, Pi.add_apply, Complex.conj_ofReal, smul_eq_mul,
+        Complex.add_conj]
+      simp
+    have h2r : ∀ x : ℝ, (f₂ x).im = 0 := fun x ↦ by
+      simp only [hf₂, hg, Pi.smul_apply, Pi.sub_apply, Complex.conj_ofReal, smul_eq_mul,
+        Complex.sub_conj]
+      simp
+    have e : ∀ z, f z = f₁ z + Complex.I * f₂ z := fun z ↦ by
+      simp only [hf₁, hf₂, Pi.smul_apply, Pi.add_apply, Pi.sub_apply, smul_eq_mul]
+      linear_combination ((f z - g z) / 2) * Complex.I_sq
+    have e' : ∀ x : ℝ, f x * dualFun p φ x
+        = f₁ x * dualFun p φ x + Complex.I * (f₂ x * dualFun p φ x) := fun x ↦ by
+      rw [e x]
+      ring
+    simp only [e']
+    rw [integral_add (integrable_mul_dualFun hp hφ h1m)
+      ((integrable_mul_dualFun hp hφ h2m).const_mul _), integral_const_mul,
+      integral_mul_dualFun_of_real hp h h1m h1r, integral_mul_dualFun_of_real hp h h2m h2r, ← e]
+  · intro h
+    have hN : 0 < normPow p φ := normPow_pos_of_ne hp0 hφ h0
+    have hφ0 : φ 0 = 1 := by
+      have h' := h _ (AnalysisToolkit.conj_conj_mem_paleyWienerLp hφ)
+      have e : ∀ x : ℝ, starRingEnd ℂ (φ (starRingEnd ℂ (x : ℂ))) * dualFun p φ x
+          = ((‖φ x‖ ^ p / normPow p φ : ℝ) : ℂ) := fun x ↦ by
+        have e1 : ‖φ x‖ ^ (p - 2) * ‖φ x‖ ^ 2 = ‖φ x‖ ^ p := by
+          rcases eq_or_ne (φ x) 0 with hx | hx
+          · simp [hx, Real.zero_rpow hp0.ne']
+          rw [← Real.rpow_two, ← Real.rpow_add (norm_pos_iff.2 hx), sub_add_cancel]
+        rw [Complex.conj_ofReal, dualFun, mul_left_comm, mul_comm (starRingEnd ℂ _),
+          Complex.mul_conj', ← Complex.ofReal_pow, ← Complex.ofReal_mul, div_mul_eq_mul_div, e1]
+      have hN' : ∫ x : ℝ, ‖φ x‖ ^ p = normPow p φ := rfl
+      simp only [e] at h'
+      rw [integral_complex_ofReal, integral_div, hN', div_self hN.ne',
+        Complex.ofReal_one, map_zero] at h'
+      have h'' := congrArg (starRingEnd ℂ) h'
+      rwa [Complex.conj_conj, map_one, eq_comm] at h''
+    refine ⟨hφ, hφ0, fun f hf hf0 ↦ ?_⟩
+    have h1 := norm_integral_mul_dualFun_le hp hφ hf.2.2
+    rw [h f hf, hf0, norm_one, le_div_iff₀ hN, one_mul] at h1
+    change normPow p φ ≤ normPow p f ^ (1 / p) * normPow p φ ^ (1 - 1 / p) at h1
+    have e : normPow p φ = normPow p φ ^ (1 / p) * normPow p φ ^ (1 - 1 / p) := by
+      rw [← Real.rpow_add hN, add_sub_cancel, Real.rpow_one]
+    nth_rw 1 [e] at h1
+    have h2 := le_of_mul_le_mul_right h1 (Real.rpow_pos_of_pos hN _)
+    exact (Real.rpow_le_rpow_iff hN.le (normPow_nonneg p f) (one_div_pos.2 hp0)).1 h2
+
+/-- Dilations are continuous in `L^p(ℝ)`, `1 ≤ p < ∞`. -/
+theorem tendsto_eLpNorm_comp_mul_sub (hp : 1 ≤ p) {w : ℝ → ℂ} (hw : MemLp w (ENNReal.ofReal p)) :
+    Tendsto (fun a : ℝ ↦ eLpNorm (fun x ↦ w (a * x) - w x) (ENNReal.ofReal p)) (𝓝 1) (𝓝 0) := by
+  set P := ENNReal.ofReal p with hP
+  have hP1 : 1 ≤ P := by rwa [hP, ENNReal.one_le_ofReal]
+  have hPtop : P ≠ ∞ := ENNReal.ofReal_ne_top
+  rw [ENNReal.tendsto_nhds_zero]
+  intro ε hε
+  have hε4 : ε / 4 ≠ 0 := (ENNReal.div_pos hε.ne' ENNReal.ofNat_ne_top).ne'
+  obtain ⟨c, hcs, hwc, hcc, hcm⟩ := hw.exists_hasCompactSupport_eLpNorm_sub_le hPtop
+    (ENNReal.div_pos hε4 (ENNReal.ofNat_ne_top (n := 2))).ne'
+  have hc := tendsto_eLpNorm_comp_mul_sub_of_hasCompactSupport hcs hcc P
+  filter_upwards [ENNReal.tendsto_nhds_zero.1 hc (ε / 4) (pos_iff_ne_zero.2 hε4),
+    Ioi_mem_nhds (by norm_num : (1 / 2 : ℝ) < 1)] with a h1 ha
+  have hdm : AEStronglyMeasurable (fun x ↦ w x - c x) volume :=
+    hw.aestronglyMeasurable.sub hcm.aestronglyMeasurable
+  have e : (fun x ↦ w (a * x) - w x)
+      = (fun x ↦ w (a * x) - c (a * x)) + (fun x ↦ c (a * x) - c x)
+        + (fun x ↦ c x - w x) := by
+    funext x
+    simp only [Pi.add_apply]
+    ring
+  have h2 : eLpNorm (fun x ↦ c x - w x) P volume ≤ ε / 4 / 2 := by
+    change eLpNorm (c - w) P volume ≤ _
+    rw [eLpNorm_sub_comm]
+    exact hwc
+  have h3 : eLpNorm (fun x ↦ w (a * x) - c (a * x)) P volume ≤ ε / 4 :=
+    (eLpNorm_comp_mul_le_two_mul hP1 hPtop hdm (le_of_lt ha)).trans
+      ((mul_le_mul_right hwc 2).trans_eq
+      (ENNReal.mul_div_cancel two_ne_zero ENNReal.ofNat_ne_top))
+  rw [e]
+  calc _ ≤ eLpNorm (fun x ↦ w (a * x) - c (a * x)) P volume
+        + eLpNorm (fun x ↦ c (a * x) - c x) P volume + eLpNorm (fun x ↦ c x - w x) P volume :=
+        (eLpNorm_add_le hP1).trans (add_le_add (eLpNorm_add_le hP1) le_rfl)
+    _ ≤ ε / 4 + ε / 4 + ε / 4 :=
+        add_le_add (add_le_add h3 h1) (h2.trans ENNReal.half_le_self)
+    _ ≤ ε / 4 + ε / 4 + ε / 4 + ε / 4 := le_self_add
+    _ = 4 * (ε / 4) := by ring
+    _ = ε := ENNReal.mul_div_cancel (by norm_num) (by norm_num)
+
+/-- Approximation of a function of `PW^p` by functions of `PW^p` whose restrictions to `ℝ` are
+Schwartz functions with spectrum in a compact subset of the open band. -/
+theorem exists_schwartz_approx (hp : 1 ≤ p) (hf : f ∈ PW p) :
+    ∃ (F : ℕ → ℂ → ℂ) (s : ℕ → 𝓢(ℝ, ℂ)), (∀ n, F n ∈ PW p) ∧ (∀ n (x : ℝ), F n x = s n x) ∧
+      (∀ n, tsupport (𝓕 (s n : ℝ → ℂ)) ⊆ Ioo (-(1 / 2)) (1 / 2)) ∧ (∀ n, F n 0 = f 0) ∧
+      Tendsto (fun n ↦ eLpNorm (fun x : ℝ ↦ F n x - f x) (ENNReal.ofReal p)) atTop (𝓝 0) := by
+  have hp0 : 0 < p := one_pos.trans_le hp
+  obtain ⟨κ, hκd, hκ, hκ0, σ, hσ⟩ := exists_kernel
+  have hκ1 : ∀ x : ℝ, ‖κ x‖ ≤ 1 := fun x ↦ by simpa using hκ x
+  have hκt : AnalysisToolkit.IsExpTypeLE Real.pi κ :=
+    AnalysisToolkit.isExpTypeLE_of_norm_le_im (C := 1) Real.pi_nonneg fun z ↦ by
+      simpa using hκ z
+  set ε : ℕ → ℝ := fun n ↦ 1 / ((n : ℝ) + 2) with hε
+  have hε0 : ∀ n, 0 < ε n := fun n ↦ by positivity
+  have hε1 : ∀ n, ε n < 1 := fun n ↦ by
+    have : (0 : ℝ) ≤ n := Nat.cast_nonneg n
+    rw [hε, div_lt_one (by positivity)]
+    linarith
+  have hεlim : Tendsto ε atTop (𝓝 0) := by
+    have h := (tendsto_add_atTop_iff_nat 1).2 (tendsto_one_div_add_atTop_nhds_zero_nat (𝕜 := ℝ))
+    refine h.congr fun n ↦ ?_
+    simp only [hε, Nat.cast_add, Nat.cast_one]
+    ring
+  set G : ℕ → ℂ → ℂ := fun n z ↦ f ((1 - ε n : ℝ) * z) with hG
+  set F : ℕ → ℂ → ℂ := fun n z ↦ G n z * κ ((ε n / 2 : ℝ) * z) with hF
+  have hGm : ∀ n, G n ∈ PW p := fun n ↦ by
+    have h := AnalysisToolkit.comp_ofReal_mul_mem_paleyWienerLp hf (a := 1 - ε n)
+      (by linarith [hε1 n])
+    rw [abs_of_pos (by linarith [hε1 n])] at h
+    exact AnalysisToolkit.paleyWienerLp_mono_type
+      (mul_le_of_le_one_left Real.pi_nonneg (by linarith [hε0 n])) h
+  have hFd : ∀ n, Differentiable ℂ (F n) := fun n ↦
+    (hGm n).1.mul (hκd.comp (differentiable_id.const_mul _))
+  have hFt : ∀ n, AnalysisToolkit.IsExpTypeLE ((1 - ε n / 2) * Real.pi) (F n) := fun n ↦ by
+    have h := (hf.2.1.comp_const_mul ((1 - ε n : ℝ) : ℂ)).mul
+      (hκt.comp_const_mul ((ε n / 2 : ℝ) : ℂ))
+    rw [Complex.norm_real, Complex.norm_real, Real.norm_of_nonneg (by linarith [hε1 n]),
+      Real.norm_of_nonneg (by linarith [hε0 n])] at h
+    rwa [show (1 - ε n) * Real.pi + ε n / 2 * Real.pi = (1 - ε n / 2) * Real.pi by ring] at h
+  have hFG : ∀ n (x : ℝ), ‖F n x‖ ≤ ‖G n x‖ := fun n x ↦ by
+    simp only [hF, norm_mul]
+    rw [← Complex.ofReal_mul]
+    exact mul_le_of_le_one_right (norm_nonneg _) (hκ1 _)
+  have hFLp : ∀ n, MemLp (fun x : ℝ ↦ F n x) (ENNReal.ofReal p) := fun n ↦
+    (hGm n).2.2.mono ((hFd n).continuous.comp Complex.continuous_ofReal).aestronglyMeasurable
+      (.of_forall (hFG n))
+  have hFm : ∀ n, F n ∈ PW p := fun n ↦ ⟨hFd n,
+    (hFt n).mono (mul_le_of_le_one_left Real.pi_nonneg (by linarith [hε0 n])), hFLp n⟩
+  -- the Schwartz functions
+  have hs : ∀ n, ∃ s : 𝓢(ℝ, ℂ), ∀ x : ℝ, F n x = s x := by
+    intro n
+    have hc : -(2 * Real.pi)⁻¹ * (ε n / 2) ≠ 0 :=
+      mul_ne_zero (neg_ne_zero.2 (inv_ne_zero (by positivity))) (by linarith [hε0 n])
+    obtain ⟨s, hs⟩ := exists_schwartzMap_eq_mul_comp
+      (hasTemperateGrowth_of_mem_PW hp0 (hGm n)) σ hc
+    refine ⟨s, fun x ↦ ?_⟩
+    rw [hs, mul_assoc, ← hσ]
+    simp only [hF, Complex.ofReal_mul]
+  choose s hs using hs
+  refine ⟨F, s, hFm, hs, fun n ↦ ?_, fun n ↦ ?_, ?_⟩
+  · have e : (s n : ℝ → ℂ) = fun x : ℝ ↦ F n x := funext fun x ↦ (hs n x).symm
+    have h1 : F n ∈ AnalysisToolkit.paleyWienerLp ((1 - ε n / 2) * Real.pi) 1 :=
+      ⟨hFd n, hFt n, e ▸ memLp_one_iff_integrable.2 (s n).integrable⟩
+    have h2 := tsupport_fourier_subset_of_mem_paleyWienerLp_one h1 (hs n)
+    have h4 : (1 - ε n / 2) * Real.pi / (2 * Real.pi) < 1 / 2 := by
+      rw [show (1 - ε n / 2) * Real.pi / (2 * Real.pi) = (1 - ε n / 2) / 2 by field_simp]
+      linarith [hε0 n]
+    exact h2.trans (Icc_subset_Ioo (neg_lt_neg h4) h4)
+  · simp only [hF, hG, mul_zero, hκ0, mul_one]
+  · have h1 : Tendsto (fun n ↦ 1 - ε n) atTop (𝓝 1) := by simpa using hεlim.const_sub 1
+    have h2 := (tendsto_eLpNorm_comp_mul_sub hp hf.2.2).comp h1
+    have hGg : Tendsto (fun n ↦ eLpNorm (fun x : ℝ ↦ G n x - f x) (ENNReal.ofReal p)) atTop
+        (𝓝 0) := by
+      refine h2.congr fun n ↦ ?_
+      simp only [Function.comp_apply, hG, Complex.ofReal_mul]
+    refine tendsto_eLpNorm_mul_sub hp (m := fun n x ↦ κ ((ε n / 2 : ℝ) * x))
+      (fun n ↦ (continuous_ofReal_comp (hGm n)).aestronglyMeasurable) hf.2.2 hGg
+      (fun n ↦ hκd.continuous.comp (by fun_prop)) (fun n x ↦ ?_) fun x ↦ ?_
+    · rw [← Complex.ofReal_mul]
+      exact hκ1 _
+    · have h3 : Tendsto (fun n ↦ ((ε n / 2 : ℝ) : ℂ) * x) atTop (𝓝 0) := by
+        have h := Complex.continuous_ofReal.continuousAt.tendsto.comp (hεlim.div_const 2)
+        simpa [Function.comp_def] using h.mul_const (x : ℂ)
+      have h := (hκd.continuous.tendsto 0).comp h3
+      rwa [hκ0] at h
+
+/-- **Corollary 3.8.** The unique extremal function for `p = 2` is `sinc πz`: here on `ℝ`.
+(`C_2 = 1` is `pointConst_two`.) -/
+theorem isExtremal_two_iff : IsExtremal 2 φ ↔
+    Differentiable ℂ φ ∧ ∀ x : ℝ, φ x = (Real.sinc (Real.pi * x) : ℂ) := by
+  set K : ℂ → ℂ := TauCeti.paleyWienerKernel Real.pi 0
+  have hKx : ∀ x : ℝ, K x = (Real.sinc (Real.pi * x) : ℂ) := kernel_ofReal
+  have hKm : K ∈ PW 2 := by
+    rw [PW, ENNReal.ofReal_ofNat]
+    exact kernel_mem
+  have hK0 : K 0 = 1 := by simpa using hKx 0
+  have hKn : normPow 2 K = 1 := by
+    have h := integral_mul_sinc hKm
+    simp only [hKx, hK0, ← Complex.ofReal_mul, integral_complex_ofReal,
+      Complex.ofReal_eq_one] at h
+    rw [← h]
+    refine integral_congr_ae (.of_forall fun x ↦ ?_)
+    simp only [hKx, Complex.norm_real, Real.norm_eq_abs, Real.rpow_two, sq_abs]
+    exact sq _
+  have hKe : IsExtremal 2 K :=
+    isExtremal_of_normPow_le two_pos hKm hK0 (by rw [hKn, pointConst_two, inv_one])
+  constructor
+  · intro h
+    obtain rfl := h.unique one_le_two hKe
+    exact ⟨hKe.1.1, hKx⟩
+  · rintro ⟨hd, h⟩
+    rwa [eq_of_forall_ofReal_eq hd hKe.1.1 fun x ↦ by rw [h, hKx]]
+
+/-- **Theorem 3.10.** For `1 ≤ p < ∞` and `φ ∈ PW^p` with `φ(0) = 1`: if the functional
+`f ↦ f(0) - (Φ * f)(0)` has norm at most `D` on `PW^p`, then `C_p^{1/p} ≤ 1/‖φ‖_p + D`.
+The lower bound of (3.11) is the first inequality. -/
+theorem pointConst_rpow_le_of_dual (hp : 1 ≤ p) (hφ : φ ∈ PW p) (h0 : φ 0 = 1) {D : ℝ} (hD : 0 ≤ D)
+    (h : ∀ f ∈ PW p, ‖f 0 - ∫ x : ℝ, dualFun p φ x * f (-x)‖ ≤ D * normPow p f ^ (1 / p)) :
+    normPow p φ ^ (-(1 / p)) ≤ pointConst p ^ (1 / p) ∧
+      pointConst p ^ (1 / p) ≤ normPow p φ ^ (-(1 / p)) + D := by
+  have hp0 : 0 < p := one_pos.trans_le hp
+  have hN : 0 < normPow p φ := normPow_pos hp0 hφ (by simp [h0])
+  have hC : 0 ≤ pointConst p := (pointConst_pos hp0).le
+  have hroot : ∀ x : ℝ, 0 ≤ x → (x ^ p) ^ (1 / p) = x := fun x hx ↦ by
+    rw [one_div, Real.rpow_rpow_inv hx hp0.ne']
+  have hNinv : normPow p φ ^ (-(1 / p)) = (normPow p φ)⁻¹ ^ (1 / p) := by
+    rw [Real.rpow_neg hN.le, Real.inv_rpow hN.le]
+  constructor
+  · rw [hNinv]
+    refine Real.rpow_le_rpow (inv_nonneg.2 hN.le) ?_ (one_div_pos.2 hp0).le
+    have h1 := norm_rpow_le_pointConst_mul hp0 hφ
+    rw [h0, norm_one, Real.one_rpow] at h1
+    rwa [inv_le_iff_one_le_mul₀ hN]
+  set M : ℝ := normPow p φ ^ (-(1 / p)) + D with hM
+  have hM0 : 0 ≤ M := add_nonneg (Real.rpow_nonneg hN.le _) hD
+  have hmain : pointConst p ≤ M ^ p := by
+    refine pointConst_le (Real.rpow_nonneg hM0 _) fun f hf ↦ ?_
+    have hnf := normPow_nonneg p f
+    have hb : ‖∫ x : ℝ, dualFun p φ x * f (-x)‖
+        ≤ normPow p φ ^ (-(1 / p)) * normPow p f ^ (1 / p) := by
+      have hm := (comp_neg_mem_PW hf).2.2
+      simp only [← Complex.ofReal_neg] at hm
+      have h1 := norm_integral_mul_dualFun_le hp hφ hm
+      simp only [Complex.ofReal_neg] at h1
+      simp only [mul_comm (dualFun p φ _)]
+      refine h1.trans_eq ?_
+      have e : ∫ x : ℝ, ‖f (-x : ℂ)‖ ^ p = normPow p f := by
+        simp only [← Complex.ofReal_neg]
+        exact integral_neg_eq_self (fun y : ℝ ↦ ‖f y‖ ^ p) volume
+      rw [e, mul_div_assoc, mul_comm]
+      congr 1
+      rw [div_eq_iff hN.ne', ← Real.rpow_add_one hN.ne']
+      ring_nf
+    have h2 : ‖f 0‖ ≤ M * normPow p f ^ (1 / p) := by
+      have h3 := norm_add_le (f 0 - ∫ x : ℝ, dualFun p φ x * f (-x))
+        (∫ x : ℝ, dualFun p φ x * f (-x))
+      rw [sub_add_cancel] at h3
+      rw [hM, add_mul, add_comm (_ * _)]
+      exact h3.trans (add_le_add (h f hf) hb)
+    refine (Real.rpow_le_rpow (norm_nonneg _) h2 hp0.le).trans_eq ?_
+    rw [Real.mul_rpow hM0 (Real.rpow_nonneg hnf _), one_div, Real.rpow_inv_rpow hnf hp0.ne']
+  refine (Real.rpow_le_rpow hC hmain (one_div_pos.2 hp0).le).trans_eq ?_
+  exact hroot M hM0
+
+end PointEval

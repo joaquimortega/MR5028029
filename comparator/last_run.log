@@ -1,0 +1,43 @@
+Resolving dependencies
+Building HormanderBernhardssonChallenge
+⚠ [18399/18401] Replayed HormanderBernhardssonChallenge
+warning: HormanderBernhardssonChallenge.lean:232:8: declaration uses `sorry`
+warning: HormanderBernhardssonChallenge.lean:260:8: declaration uses `sorry`
+warning: HormanderBernhardssonChallenge.lean:264:8: declaration uses `sorry`
+warning: HormanderBernhardssonChallenge.lean:269:8: declaration uses `sorry`
+warning: HormanderBernhardssonChallenge.lean:274:8: declaration uses `sorry`
+warning: HormanderBernhardssonChallenge.lean:297:8: declaration uses `sorry`
+warning: HormanderBernhardssonChallenge.lean:325:8: declaration uses `sorry`
+warning: HormanderBernhardssonChallenge.lean:331:8: declaration uses `sorry`
+warning: HormanderBernhardssonChallenge.lean:338:8: declaration uses `sorry`
+warning: HormanderBernhardssonChallenge.lean:344:8: declaration uses `sorry`
+warning: HormanderBernhardssonChallenge.lean:371:8: declaration uses `sorry`
+warning: HormanderBernhardssonChallenge.lean:383:8: declaration uses `sorry`
+warning: HormanderBernhardssonChallenge.lean:410:8: declaration uses `sorry`
+warning: HormanderBernhardssonChallenge.lean:419:8: declaration uses `sorry`
+warning: HormanderBernhardssonChallenge.lean:427:8: declaration uses `sorry`
+warning: HormanderBernhardssonChallenge.lean:453:8: declaration uses `sorry`
+warning: HormanderBernhardssonChallenge.lean:459:8: declaration uses `sorry`
+warning: HormanderBernhardssonChallenge.lean:464:8: declaration uses `sorry`
+warning: HormanderBernhardssonChallenge.lean:470:8: declaration uses `sorry`
+warning: HormanderBernhardssonChallenge.lean:476:8: declaration uses `sorry`
+warning: HormanderBernhardssonChallenge.lean:505:8: declaration uses `sorry`
+warning: HormanderBernhardssonChallenge.lean:511:8: declaration uses `sorry`
+warning: HormanderBernhardssonChallenge.lean:517:8: declaration uses `sorry`
+warning: HormanderBernhardssonChallenge.lean:541:8: declaration uses `sorry`
+warning: HormanderBernhardssonChallenge.lean:570:8: declaration uses `sorry`
+warning: HormanderBernhardssonChallenge.lean:574:8: declaration uses `sorry`
+warning: HormanderBernhardssonChallenge.lean:581:8: declaration uses `sorry`
+warning: HormanderBernhardssonChallenge.lean:588:8: declaration uses `sorry`
+warning: HormanderBernhardssonChallenge.lean:611:8: declaration uses `sorry`
+warning: HormanderBernhardssonChallenge.lean:620:8: declaration uses `sorry`
+warning: HormanderBernhardssonChallenge.lean:627:8: declaration uses `sorry`
+warning: HormanderBernhardssonChallenge.lean:633:8: declaration uses `sorry`
+Build completed successfully (18401 jobs).
+Exporting #[Quot, Quot.mk, Quot.lift, Quot.ind, HB.theorem1, HB.theorem1_forall, HB.theorem2, HB.theorem3, HB.memℓp_rhs, HB.hasSum_nonlin, HB.lemma1, HB.lemma2, HB.lemma3, HB.hasSum_halfSum_of_injective, HB.hasSum_halfSum_two, HB.hasSum_halfSum_three, HB.hasSum_halfSum_four, HB.lemma4, HB.proposition1, HB.norm_eq_of_tsum_eq_zero, HB.HasForm.isExtremal_of_conv_eq, HB.integral_squareFun_mul, HB.integral_sinc_sub, HB.isSolution_iff_hasSum_sinc, HB.HasForm.isExtremal_iff_isSolution, HB.zeroProd_mem_PW, HB.existsUnique_isSolution, HB.zeros_of_iteration, PointEval.existsUnique_isExtremal, PointEval.IsExtremal.exists_zeros, PointEval.IsExtremal.pointConst_eq, PointEval.isExtremal_iff_forall_integral_mul_dualFun, PointEval.exists_isExtremal, PointEval.IsExtremal.not_isExpTypeLE, PointEval.pointConst_two, PointEval.isExtremal_two_iff, propext, Quot.sound, Classical.choice, Nat.add, Nat.sub, Nat.mul, Nat.pow, Nat.gcd, Nat.div, Nat.mod, Nat.beq, Nat.ble, Nat.land, Nat.lor, Nat.xor, Nat.shiftLeft, Nat.shiftRight, String.ofList, Char.ofNat, List, eagerReduce, Nat, String, String.mk, Char, optParam, autoParam, semiOutParam, outParam] from HormanderBernhardssonChallenge
+Building HormanderBernhardssonSolution
+Build completed successfully (20408 jobs).
+Exporting #[Quot, Quot.mk, Quot.lift, Quot.ind, HB.theorem1, HB.theorem1_forall, HB.theorem2, HB.theorem3, HB.memℓp_rhs, HB.hasSum_nonlin, HB.lemma1, HB.lemma2, HB.lemma3, HB.hasSum_halfSum_of_injective, HB.hasSum_halfSum_two, HB.hasSum_halfSum_three, HB.hasSum_halfSum_four, HB.lemma4, HB.proposition1, HB.norm_eq_of_tsum_eq_zero, HB.HasForm.isExtremal_of_conv_eq, HB.integral_squareFun_mul, HB.integral_sinc_sub, HB.isSolution_iff_hasSum_sinc, HB.HasForm.isExtremal_iff_isSolution, HB.zeroProd_mem_PW, HB.existsUnique_isSolution, HB.zeros_of_iteration, PointEval.existsUnique_isExtremal, PointEval.IsExtremal.exists_zeros, PointEval.IsExtremal.pointConst_eq, PointEval.isExtremal_iff_forall_integral_mul_dualFun, PointEval.exists_isExtremal, PointEval.IsExtremal.not_isExpTypeLE, PointEval.pointConst_two, PointEval.isExtremal_two_iff, propext, Quot.sound, Classical.choice, Nat.add, Nat.sub, Nat.mul, Nat.pow, Nat.gcd, Nat.div, Nat.mod, Nat.beq, Nat.ble, Nat.land, Nat.lor, Nat.xor, Nat.shiftLeft, Nat.shiftRight, String.ofList, Char.ofNat, List, eagerReduce, Nat, String, String.mk, Char, optParam, autoParam, semiOutParam, outParam] from HormanderBernhardssonSolution
+Running Lean default kernel on solution
+Lean default kernel accepts the solution
+Your solution is okay!
